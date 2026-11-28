@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Awesome Steward Plugins</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family:
+          "Segoe UI",
+          "Microsoft YaHei UI",
+          sans-serif;
+        background: #0d0d11;
+        color: #f4f1fa;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 20% 0%, #39205e 0, transparent 38%),
+          #0d0d11;
+      }
+      main {
+        width: min(680px, calc(100% - 48px));
+        padding: 40px;
+        border: 1px solid #332b42;
+        border-radius: 20px;
+        background: #17131fcc;
+        box-shadow: 0 24px 80px #0008;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(32px, 7vw, 56px);
+      }
+      p {
+        color: #b9afc7;
+        line-height: 1.7;
+      }
+      code {
+        color: #d7c2ff;
+      }
+      a {
+        color: #ba8cff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Awesome Steward Plugins</h1>
+      <p>
+        这是 Steward 第三方插件的静态市场目录。Steward 客户端通过
+        <code>catalog.json</code> 获取插件、校验哈希、安装签名包并管理更新。
+      </p>
+      <p>
+        <a href="catalog.json">查看 catalog.json</a> ·
+        <a href="catalog.schema.json">查看目录 schema</a> ·
+        <a href="https://github.com/iFence/awesome-steward-plugins">提交插件</a>
+      </p>
+    </main>
+  </body>
+</html>

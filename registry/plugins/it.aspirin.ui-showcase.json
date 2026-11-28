@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "it.aspirin.ui-showcase",
+  "artifact": "packages/it.aspirin.ui-showcase/1.1.0/it.aspirin.ui-showcase-1.1.0.zip",
+  "description": "Reference gallery for Steward NSH components, preferences, feedback, and navigation.",
+  "categories": ["developer"],
+  "publisherId": "steward-team",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "channel": "stable",
+  "sourceUrl": "https://github.com/iFence/steward/tree/v0.4.0/packages/plugins/ui-showcase",
+  "homepage": "https://github.com/iFence/steward",
+  "changelogUrl": "https://github.com/iFence/steward/releases/tag/v0.4.0",
+  "license": "MIT",
+  "previousArtifact": null,
+  "revoked": false,
+  "revokedReason": null
+}

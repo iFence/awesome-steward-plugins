@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "it.aspirin.clipboard-history",
+  "artifact": "packages/it.aspirin.clipboard-history/0.2.0/it.aspirin.clipboard-history-0.2.0.zip",
+  "description": "Search, review, and copy recent text from Steward's clipboard history.",
+  "categories": ["productivity", "system"],
+  "publisherId": "steward-team",
+  "publishedAt": "2026-11-28T00:00:00Z",
+  "channel": "stable",
+  "sourceUrl": "https://github.com/iFence/steward/tree/v0.4.0/packages/plugins/clipboard-history",
+  "homepage": "https://github.com/iFence/steward",
+  "changelogUrl": "https://github.com/iFence/steward/releases/tag/v0.4.0",
+  "license": "MIT",
+  "previousArtifact": null,
+  "revoked": false,
+  "revokedReason": null
+}

@@ -1,0 +1,66 @@
+name: Validate marketplace
+
+on:
+  pull_request:
+    paths:
+      - "registry/**"
+      - "packages/**"
+      - "schemas/**"
+      - "scripts/**"
+      - "site/**"
+      - ".github/workflows/validate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate marketplace
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out marketplace
+        uses: actions/checkout@v4
+
+      - name: Check out Steward validator
+        uses: actions/checkout@v4
+        with:
+          repository: iFence/steward
+          ref: v0.4.0
+          path: .steward
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.97.1
+
+      - name: Cache Steward build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ".steward -> target"
+          cache-on-failure: true
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build Steward plugin validator
+        run: cargo build --locked --release --manifest-path .steward/Cargo.toml -p steward-plugin-cli
+
+      - name: Validate all submissions and build catalog
+        env:
+          STEWARD_PLUGIN: ${{ github.workspace }}/.steward/target/release/steward-plugin
+          MARKETPLACE_BASE_URL: https://ifence.github.io/awesome-steward-plugins
+        run: node scripts/build-catalog.mjs --check --output-dir "$RUNNER_TEMP/marketplace-site"
+
+      - name: Upload generated catalog for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-catalog-${{ github.sha }}
+          path: ${{ runner.temp }}/marketplace-site
+          retention-days: 14
+          if-no-files-found: error

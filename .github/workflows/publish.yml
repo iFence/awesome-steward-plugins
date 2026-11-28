@@ -1,0 +1,82 @@
+name: Publish marketplace
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "registry/**"
+      - "packages/**"
+      - "schemas/**"
+      - "scripts/**"
+      - "site/**"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: marketplace-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build marketplace catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out marketplace
+        uses: actions/checkout@v4
+
+      - name: Check out Steward validator
+        uses: actions/checkout@v4
+        with:
+          repository: iFence/steward
+          ref: v0.4.0
+          path: .steward
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.97.1
+
+      - name: Cache Steward build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ".steward -> target"
+          cache-on-failure: true
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build Steward plugin validator
+        run: cargo build --locked --release --manifest-path .steward/Cargo.toml -p steward-plugin-cli
+
+      - name: Build and validate marketplace
+        env:
+          STEWARD_PLUGIN: ${{ github.workspace }}/.steward/target/release/steward-plugin
+          MARKETPLACE_BASE_URL: https://ifence.github.io/awesome-steward-plugins
+        run: node scripts/build-catalog.mjs --output-dir _site
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy marketplace
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
