@@ -46,7 +46,10 @@ function parseArgs(argv) {
   if (options.stewardPlugin.includes("/") || options.stewardPlugin.includes("\\")) {
     options.stewardPlugin = path.resolve(options.stewardPlugin);
   }
-  if (options.outputDir === path.parse(options.outputDir).root || options.outputDir === options.root) {
+  if (
+    options.outputDir === path.parse(options.outputDir).root ||
+    options.outputDir === options.root
+  ) {
     fail("output directory must not be the filesystem root or repository root");
   }
   return options;
@@ -127,10 +130,7 @@ function validateSubmission(metadata, file) {
     fail(`${file} must contain a JSON object`);
   }
   if (metadata.schemaVersion !== 1) fail(`${file}: schemaVersion must be 1`);
-  if (
-    typeof metadata.id !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$/.test(metadata.id)
-  ) {
+  if (typeof metadata.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$/.test(metadata.id)) {
     fail(`${file}: invalid plugin id`);
   }
   if (path.basename(file, ".json") !== metadata.id) {
@@ -154,7 +154,10 @@ function validateSubmission(metadata, file) {
   if (new Set(metadata.categories).size !== metadata.categories.length) {
     fail(`${file}: categories must be unique`);
   }
-  if (typeof metadata.publishedAt !== "string" || !Number.isFinite(Date.parse(metadata.publishedAt))) {
+  if (
+    typeof metadata.publishedAt !== "string" ||
+    !Number.isFinite(Date.parse(metadata.publishedAt))
+  ) {
     fail(`${file}: publishedAt must be a parseable date string`);
   }
   if (metadata.channel !== undefined && !["stable", "preview"].includes(metadata.channel)) {
@@ -172,7 +175,10 @@ function validateSubmission(metadata, file) {
   for (const field of ["sourceUrl", "homepage", "changelogUrl"]) {
     validateInfoUrl(metadata[field], `${file}: ${field}`);
   }
-  if (metadata.license != null && (typeof metadata.license !== "string" || metadata.license.length > 128)) {
+  if (
+    metadata.license != null &&
+    (typeof metadata.license !== "string" || metadata.license.length > 128)
+  ) {
     fail(`${file}: license must be a string no longer than 128 bytes`);
   }
   return metadata;
@@ -204,6 +210,10 @@ function sha256(file) {
   return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
+function sha256Text(value) {
+  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+}
+
 function validateInspection(inspection, metadata, artifact) {
   if (inspection.appId !== metadata.id) {
     fail(`${metadata.id}: signed app id ${inspection.appId} does not match submission`);
@@ -223,11 +233,7 @@ function validateInspection(inspection, metadata, artifact) {
   if (!inspection.minHostVersion) {
     fail(`${metadata.id}: minHostVersion is missing`);
   }
-  const expectedDir = path.join(
-    "packages",
-    metadata.id,
-    inspection.version,
-  );
+  const expectedDir = path.join("packages", metadata.id, inspection.version);
   const expectedName = `${metadata.id}-${inspection.version}.zip`;
   if (
     path.dirname(metadata.artifact).replace(/\\/g, "/") !== expectedDir.replace(/\\/g, "/") ||
@@ -252,6 +258,11 @@ function writeSitePage(outputDir, root) {
   const schemaSource = path.join(root, "schemas", "catalog-v1.schema.json");
   if (!fs.existsSync(schemaSource)) fail("schemas/catalog-v1.schema.json is missing");
   fs.copyFileSync(schemaSource, path.join(outputDir, "catalog.schema.json"));
+  const searchSchemaSource = path.join(root, "schemas", "plugin-search-index-v1.schema.json");
+  if (!fs.existsSync(searchSchemaSource)) {
+    fail("schemas/plugin-search-index-v1.schema.json is missing");
+  }
+  fs.copyFileSync(searchSchemaSource, path.join(outputDir, "search-index.schema.json"));
   fs.writeFileSync(path.join(outputDir, ".nojekyll"), "", "utf8");
 }
 
@@ -280,19 +291,16 @@ function build(options) {
       if (seenIds.has(metadata.id)) fail(`duplicate plugin id ${metadata.id}`);
       seenIds.add(metadata.id);
 
-      const artifact = resolveRepositoryFile(options.root, metadata.artifact, `${metadata.id}: artifact`);
-      if (!fs.existsSync(artifact)) fail(`${metadata.id}: artifact does not exist: ${metadata.artifact}`);
+      const artifact = resolveRepositoryFile(
+        options.root,
+        metadata.artifact,
+        `${metadata.id}: artifact`,
+      );
+      if (!fs.existsSync(artifact))
+        fail(`${metadata.id}: artifact does not exist: ${metadata.artifact}`);
       const inspection = runSteward(
         options.stewardPlugin,
-        [
-          "--data-dir",
-          cliDataDir,
-          "--plugins-dir",
-          cliPluginsDir,
-          "check",
-          artifact,
-          "--json",
-        ],
+        ["--data-dir", cliDataDir, "--plugins-dir", cliPluginsDir, "check", artifact, "--json"],
         tempRoot,
       );
       validateInspection(inspection, metadata, artifact);
@@ -389,9 +397,35 @@ function build(options) {
       channel: "stable",
       entries,
     };
+    const catalogJson = `${JSON.stringify(catalog, null, 2)}\n`;
+    fs.writeFileSync(path.join(options.outputDir, "catalog.json"), catalogJson, "utf8");
+    const searchIndex = {
+      schemaVersion: 1,
+      generatedAt: catalog.generatedAt,
+      catalogSequence: catalog.sequence,
+      catalogSha256: sha256Text(catalogJson),
+      entries: entries
+        .filter((entry) => !entry.revoked)
+        .map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          ...(entry.author ? { author: entry.author } : {}),
+          version: entry.version,
+          build: entry.build,
+          description: entry.description,
+          categories: entry.categories,
+          minHostVersion: entry.minHostVersion,
+          channel: entry.channel,
+          publishedAt: entry.publishedAt,
+          ...(entry.artifactUrl ? { artifactUrl: entry.artifactUrl } : {}),
+          ...(entry.sourceUrl ? { sourceUrl: entry.sourceUrl } : {}),
+          ...(entry.homepage ? { homepage: entry.homepage } : {}),
+          ...(entry.license ? { license: entry.license } : {}),
+        })),
+    };
     fs.writeFileSync(
-      path.join(options.outputDir, "catalog.json"),
-      `${JSON.stringify(catalog, null, 2)}\n`,
+      path.join(options.outputDir, "search-index.json"),
+      `${JSON.stringify(searchIndex, null, 2)}\n`,
       "utf8",
     );
     return { catalog, entries, outputDir: options.outputDir };
@@ -409,6 +443,7 @@ try {
     } at ${result.outputDir}`,
   );
   console.log(`Catalog: ${path.join(result.outputDir, "catalog.json")}`);
+  console.log(`Search index: ${path.join(result.outputDir, "search-index.json")}`);
 } catch (error) {
   console.error(`marketplace catalog build failed: ${error.message}`);
   process.exit(1);
