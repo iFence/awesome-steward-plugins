@@ -214,6 +214,18 @@ function sha256Text(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function catalogSequence() {
+  const explicit = process.env.MARKETPLACE_SEQUENCE;
+  if (explicit !== undefined) {
+    const sequence = Number(explicit);
+    if (!Number.isSafeInteger(sequence) || sequence < 1) {
+      fail("MARKETPLACE_SEQUENCE must be a positive safe integer");
+    }
+    return sequence;
+  }
+  return Date.now();
+}
+
 function validateInspection(inspection, metadata, artifact) {
   if (inspection.appId !== metadata.id) {
     fail(`${metadata.id}: signed app id ${inspection.appId} does not match submission`);
@@ -393,7 +405,7 @@ function build(options) {
     const catalog = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
-      sequence: Number(process.env.GITHUB_RUN_NUMBER || Math.floor(Date.now() / 1000)),
+      sequence: catalogSequence(),
       channel: "stable",
       entries,
     };
