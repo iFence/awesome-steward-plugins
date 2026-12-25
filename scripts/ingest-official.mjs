@@ -162,12 +162,16 @@ function validateAdmission(admission, entry) {
 }
 
 async function githubJson(url) {
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "steward-marketplace-ingest",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  if (process.env.GITHUB_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
   const response = await fetch(url, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "steward-marketplace-ingest",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+    headers,
   });
   if (!response.ok) {
     fail(`GitHub API returned HTTP ${response.status} for ${url}`);

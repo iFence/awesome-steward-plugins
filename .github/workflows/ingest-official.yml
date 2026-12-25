@@ -58,6 +58,7 @@ jobs:
       - name: Ingest published official plugins
         shell: bash
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.client_payload.tag || inputs.tag || '' }}
         run: |
           args=()
