@@ -8,6 +8,7 @@ on:
       - "schemas/**"
       - "scripts/**"
       - "site/**"
+      - ".github/workflows/ingest-official.yml"
       - ".github/workflows/validate.yml"
   workflow_dispatch:
 
@@ -31,11 +32,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: iFence/steward
-          ref: v0.4.0
+          ref: 687b01f41d2bfd648ce69fbda9c0a11d28d59c17
           path: .steward
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.97.1
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache Steward build
         uses: Swatinem/rust-cache@v2
@@ -55,7 +56,9 @@ jobs:
         env:
           STEWARD_PLUGIN: ${{ github.workspace }}/.steward/target/release/steward-plugin
           MARKETPLACE_BASE_URL: https://ifence.github.io/awesome-steward-plugins
-        run: node scripts/build-catalog.mjs --check --output-dir "$RUNNER_TEMP/marketplace-site"
+        run: |
+          node --test scripts/ingest-official.test.mjs
+          node scripts/build-catalog.mjs --check --output-dir "$RUNNER_TEMP/marketplace-site"
 
       - name: Upload generated catalog for review
         uses: actions/upload-artifact@v7

@@ -46,7 +46,10 @@ function parseArgs(argv) {
   if (options.stewardPlugin.includes("/") || options.stewardPlugin.includes("\\")) {
     options.stewardPlugin = path.resolve(options.stewardPlugin);
   }
-  if (options.outputDir === path.parse(options.outputDir).root || options.outputDir === options.root) {
+  if (
+    options.outputDir === path.parse(options.outputDir).root ||
+    options.outputDir === options.root
+  ) {
     fail("output directory must not be the filesystem root or repository root");
   }
   return options;
@@ -127,10 +130,7 @@ function validateSubmission(metadata, file) {
     fail(`${file} must contain a JSON object`);
   }
   if (metadata.schemaVersion !== 1) fail(`${file}: schemaVersion must be 1`);
-  if (
-    typeof metadata.id !== "string" ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$/.test(metadata.id)
-  ) {
+  if (typeof metadata.id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$/.test(metadata.id)) {
     fail(`${file}: invalid plugin id`);
   }
   if (path.basename(file, ".json") !== metadata.id) {
@@ -154,7 +154,10 @@ function validateSubmission(metadata, file) {
   if (new Set(metadata.categories).size !== metadata.categories.length) {
     fail(`${file}: categories must be unique`);
   }
-  if (typeof metadata.publishedAt !== "string" || !Number.isFinite(Date.parse(metadata.publishedAt))) {
+  if (
+    typeof metadata.publishedAt !== "string" ||
+    !Number.isFinite(Date.parse(metadata.publishedAt))
+  ) {
     fail(`${file}: publishedAt must be a parseable date string`);
   }
   if (metadata.channel !== undefined && !["stable", "preview"].includes(metadata.channel)) {
@@ -172,7 +175,10 @@ function validateSubmission(metadata, file) {
   for (const field of ["sourceUrl", "homepage", "changelogUrl"]) {
     validateInfoUrl(metadata[field], `${file}: ${field}`);
   }
-  if (metadata.license != null && (typeof metadata.license !== "string" || metadata.license.length > 128)) {
+  if (
+    metadata.license != null &&
+    (typeof metadata.license !== "string" || metadata.license.length > 128)
+  ) {
     fail(`${file}: license must be a string no longer than 128 bytes`);
   }
   return metadata;
@@ -223,11 +229,7 @@ function validateInspection(inspection, metadata, artifact) {
   if (!inspection.minHostVersion) {
     fail(`${metadata.id}: minHostVersion is missing`);
   }
-  const expectedDir = path.join(
-    "packages",
-    metadata.id,
-    inspection.version,
-  );
+  const expectedDir = path.join("packages", metadata.id, inspection.version);
   const expectedName = `${metadata.id}-${inspection.version}.zip`;
   if (
     path.dirname(metadata.artifact).replace(/\\/g, "/") !== expectedDir.replace(/\\/g, "/") ||
@@ -256,13 +258,35 @@ function writeSitePage(outputDir, root) {
 }
 
 function build(options) {
-  const registryDir = path.join(options.root, "registry", "plugins");
-  if (!fs.existsSync(registryDir)) fail("registry/plugins directory is missing");
-
-  const files = fs
-    .readdirSync(registryDir)
-    .filter((name) => name.endsWith(".json"))
-    .sort((left, right) => left.localeCompare(right));
+  const registries = [
+    {
+      directory: path.join(options.root, "registry", "plugins"),
+      channel: "stable",
+      required: true,
+    },
+    {
+      directory: path.join(options.root, "registry", "preview"),
+      channel: "preview",
+      required: false,
+    },
+  ];
+  const files = [];
+  for (const registry of registries) {
+    if (!fs.existsSync(registry.directory)) {
+      if (registry.required) fail("registry/plugins directory is missing");
+      continue;
+    }
+    const names = fs
+      .readdirSync(registry.directory)
+      .filter((name) => name.endsWith(".json"))
+      .sort((left, right) => left.localeCompare(right));
+    for (const name of names) {
+      files.push({
+        channel: registry.channel,
+        file: path.join(registry.directory, name),
+      });
+    }
+  }
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "steward-marketplace-"));
   const cliDataDir = path.join(tempRoot, "data");
   const cliPluginsDir = path.join(cliDataDir, "plugins");
@@ -272,27 +296,29 @@ function build(options) {
 
   const entries = [];
   const seenIds = new Set();
-  const outputNames = new Set();
+  const outputNames = new Map();
   try {
-    for (const fileName of files) {
-      const metadataFile = path.join(registryDir, fileName);
+    for (const { channel: registryChannel, file: metadataFile } of files) {
+      const fileName = path.basename(metadataFile);
       const metadata = validateSubmission(loadJson(metadataFile, fileName), metadataFile);
-      if (seenIds.has(metadata.id)) fail(`duplicate plugin id ${metadata.id}`);
-      seenIds.add(metadata.id);
+      const channel = metadata.channel || registryChannel;
+      if (channel !== registryChannel) {
+        fail(`${fileName}: channel ${channel} does not match its ${registryChannel} registry`);
+      }
+      const pluginKey = `${metadata.id}\0${channel}`;
+      if (seenIds.has(pluginKey)) fail(`duplicate ${channel} plugin id ${metadata.id}`);
+      seenIds.add(pluginKey);
 
-      const artifact = resolveRepositoryFile(options.root, metadata.artifact, `${metadata.id}: artifact`);
-      if (!fs.existsSync(artifact)) fail(`${metadata.id}: artifact does not exist: ${metadata.artifact}`);
+      const artifact = resolveRepositoryFile(
+        options.root,
+        metadata.artifact,
+        `${metadata.id}: artifact`,
+      );
+      if (!fs.existsSync(artifact))
+        fail(`${metadata.id}: artifact does not exist: ${metadata.artifact}`);
       const inspection = runSteward(
         options.stewardPlugin,
-        [
-          "--data-dir",
-          cliDataDir,
-          "--plugins-dir",
-          cliPluginsDir,
-          "check",
-          artifact,
-          "--json",
-        ],
+        ["--data-dir", cliDataDir, "--plugins-dir", cliPluginsDir, "check", artifact, "--json"],
         tempRoot,
       );
       validateInspection(inspection, metadata, artifact);
@@ -335,14 +361,23 @@ function build(options) {
         String(inspection.build),
         `${inspection.build}-${inspection.version}.zip`,
       ].join("/");
-      if (outputNames.has(publishedPackagePath.toLowerCase())) {
-        fail(`duplicate marketplace output path ${publishedPackagePath}`);
+      const artifactSha256 = sha256(artifact);
+      const outputKey = publishedPackagePath.toLowerCase();
+      const previousOutputSha256 = outputNames.get(outputKey);
+      if (previousOutputSha256 && previousOutputSha256 !== artifactSha256) {
+        fail(`marketplace output path ${publishedPackagePath} has different artifacts`);
       }
-      outputNames.add(publishedPackagePath.toLowerCase());
+      outputNames.set(outputKey, artifactSha256);
       if (!revoked) {
         const destination = path.join(options.outputDir, ...publishedPackagePath.split("/"));
-        fs.mkdirSync(path.dirname(destination), { recursive: true });
-        fs.copyFileSync(artifact, destination);
+        if (fs.existsSync(destination)) {
+          if (sha256(destination) !== artifactSha256) {
+            fail(`marketplace output path ${publishedPackagePath} changed during the build`);
+          }
+        } else {
+          fs.mkdirSync(path.dirname(destination), { recursive: true });
+          fs.copyFileSync(artifact, destination);
+        }
       }
 
       const artifactUrl = `${options.baseUrl}/${publishedPackagePath.split("/").map(encodeURIComponent).join("/")}`;
@@ -362,7 +397,7 @@ function build(options) {
         ...(!revoked
           ? {
               artifactUrl,
-              artifactSha256: sha256(artifact),
+              artifactSha256,
               artifactSize: fs.statSync(artifact).size,
             }
           : {}),
@@ -374,7 +409,7 @@ function build(options) {
         ...optional(metadata.homepage, "homepage"),
         ...optional(metadata.changelogUrl, "changelogUrl"),
         ...optional(metadata.license, "license"),
-        channel: metadata.channel || "stable",
+        channel,
         publishedAt: metadata.publishedAt,
         revoked,
         ...optional(metadata.revokedReason, "revokedReason"),
