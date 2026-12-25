@@ -1,0 +1,91 @@
+name: Ingest official plugin releases
+
+on:
+  repository_dispatch:
+    types: [official-plugin-release]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact Steward release tag to ingest
+        required: false
+        type: string
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest-official-plugins
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: Ingest official plugin releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - name: Check out marketplace
+        uses: actions/checkout@v7
+
+      - name: Check out Steward validator
+        uses: actions/checkout@v7
+        with:
+          repository: iFence/steward
+          ref: 687b01f41d2bfd648ce69fbda9c0a11d28d59c17
+          path: .steward
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Cache Steward build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ".steward -> target"
+          cache-on-failure: true
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build Steward plugin validator
+        run: cargo build --locked --release --manifest-path .steward/Cargo.toml -p steward-plugin-cli
+
+      - name: Ingest published official plugins
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.client_payload.tag || inputs.tag || '' }}
+        run: |
+          args=()
+          if [ -n "$RELEASE_TAG" ]; then
+            args+=(--tag "$RELEASE_TAG")
+          fi
+          node scripts/ingest-official.mjs "${args[@]}"
+
+      - name: Validate all marketplace entries
+        env:
+          STEWARD_PLUGIN: ${{ github.workspace }}/.steward/target/release/steward-plugin
+          MARKETPLACE_BASE_URL: https://ifence.github.io/awesome-steward-plugins
+        run: |
+          node --test scripts/ingest-official.test.mjs
+          node scripts/build-catalog.mjs --check --output-dir "$RUNNER_TEMP/marketplace-site"
+
+      - name: Commit ingested releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add registry packages
+          if git diff --cached --quiet; then
+            echo "No official plugin releases changed."
+            exit 0
+          fi
+          git commit -m "chore(marketplace): ingest official plugin releases"
+          git push
+          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main

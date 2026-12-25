@@ -12,6 +12,6 @@
   "changelogUrl": "https://github.com/iFence/steward/releases/tag/v0.4.0",
   "license": "MIT",
   "previousArtifact": null,
-  "revoked": false,
-  "revokedReason": null
+  "revoked": true,
+  "revokedReason": "Removed official example plugin; use the NSH documentation and API reference instead."
 }

@@ -69,6 +69,12 @@ PR CI 会运行：
 - 可选的上一版本能力增量审查。
 - `artifactSha256`、包大小、发布者和能力契约重新计算。
 - 静态目录 schema 生成校验。
+- 官方 Release 入库脚本的元数据与准入报告一致性测试。
+
+官方插件不通过手工 PR 更新 registry。Steward 推送 `<plugin>-v<semver>` tag
+并发布不可变 GitHub Release 后，`Ingest official plugin releases` 工作流会重新
+计算 artifact 哈希、执行 `steward-plugin check/review`，再生成/更新对应条目。
+预发布版本写入 `registry/preview/`，不会覆盖稳定版条目。
 
 以下情况会被拒绝：
 

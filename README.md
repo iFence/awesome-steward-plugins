@@ -21,6 +21,12 @@ https://ifence.github.io/awesome-steward-plugins/catalog.json
 
 目录只引用已提交的 Steward 签名包。CI 不会执行第三方插件源码，也不会把 `registry/` 中手写的版本信息当作发布真源。
 
+官方 Steward 插件使用 `<plugin>-v<semver>` tag 独立发布。`Ingest official
+plugin releases` 工作流每 15 分钟检查这些 Release，也可以由
+`official-plugin-release` repository dispatch 立即唤醒；它会重新下载并验证
+`catalog-entry.json`、准入报告和插件 ZIP，然后更新 `registry/` 与 `packages/`。
+稳定版进入 `registry/plugins/`，预发布版进入 `registry/preview/`。
+
 ## 提交插件
 
 1. 使用 Steward 支持的 NSH CLI 构建并签名插件。
@@ -56,6 +62,8 @@ site/                               # 静态市场首页
 ```
 
 `catalog.json`、`_site/` 和下载包副本不提交到仓库，由 CI 生成。
+GitHub Pages 发布前会使用独立 Ed25519 密钥生成 `catalog.json.sig`；Steward
+客户端固定对应公钥，并在解析或复用缓存目录前验证精确目录字节。
 
 ## 安全边界
 

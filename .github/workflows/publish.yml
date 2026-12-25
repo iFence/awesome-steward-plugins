@@ -35,11 +35,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: iFence/steward
-          ref: v0.4.0
+          ref: 687b01f41d2bfd648ce69fbda9c0a11d28d59c17
           path: .steward
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.97.1
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache Steward build
         uses: Swatinem/rust-cache@v2
@@ -60,6 +60,25 @@ jobs:
           STEWARD_PLUGIN: ${{ github.workspace }}/.steward/target/release/steward-plugin
           MARKETPLACE_BASE_URL: https://ifence.github.io/awesome-steward-plugins
         run: node scripts/build-catalog.mjs --output-dir _site
+
+      - name: Sign marketplace catalog
+        shell: bash
+        env:
+          STEWARD_PLUGIN_CATALOG_SIGNING_KEY: ${{ secrets.STEWARD_PLUGIN_CATALOG_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STEWARD_PLUGIN_CATALOG_SIGNING_KEY" ]; then
+            echo "::error::STEWARD_PLUGIN_CATALOG_SIGNING_KEY is not configured"
+            exit 1
+          fi
+          key_file="$RUNNER_TEMP/steward-catalog-signing.seed"
+          umask 077
+          printf '%s\n' "$STEWARD_PLUGIN_CATALOG_SIGNING_KEY" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          node .steward/scripts/sign-catalog.mjs \
+            --catalog _site/catalog.json \
+            --key "$key_file" \
+            --output _site/catalog.json.sig
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
