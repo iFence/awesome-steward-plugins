@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: iFence/steward
-          ref: 687b01f41d2bfd648ce69fbda9c0a11d28d59c17
+          ref: bfb1994c7534e5af4599c47c8eee22332e2ce4cd
           path: .steward
 
       - name: Install Rust
