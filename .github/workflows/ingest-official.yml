@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Check out marketplace
         uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Check out Steward validator
         uses: actions/checkout@v7
@@ -91,19 +93,29 @@ jobs:
             echo "No official plugin releases changed."
             exit 0
           fi
-          branch="automation/ingest-official-plugins-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git commit -m "chore(marketplace): ingest official plugin releases"
+          branch="automation/ingest-official-plugins"
+          existing_pr="$(
+            gh pr list \
+              --head "$branch" \
+              --state open \
+              --json number \
+              --jq '.[0].number // empty'
+          )"
           git switch -c "$branch"
+          git commit -m "chore(marketplace): ingest official plugin releases"
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git config --unset-all http.https://github.com/.extraheader || true
           gh auth setup-git
-          git push --set-upstream origin "$branch"
-          pr_url="$(
-            gh pr create \
-              --base main \
-              --head "$branch" \
-              --title "chore(marketplace): ingest official plugin releases" \
-              --body "Automated ingestion of verified official Steward plugin releases."
-          )"
-          gh pr checks "$pr_url" --watch --required --interval 10
-          gh pr merge "$pr_url" --squash --delete-branch
+          git push --force --set-upstream origin "$branch"
+          pr_ref="$existing_pr"
+          if [ -z "$pr_ref" ]; then
+            pr_ref="$(
+              gh pr create \
+                --base main \
+                --head "$branch" \
+                --title "chore(marketplace): ingest official plugin releases" \
+                --body "Automated ingestion of verified official Steward plugin releases."
+            )"
+          fi
+          gh pr checks "$pr_ref" --watch --required --interval 10
+          gh pr merge "$pr_ref" --squash --delete-branch
