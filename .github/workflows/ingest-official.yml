@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Check out marketplace
         uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Check out Steward validator
         uses: actions/checkout@v7
@@ -75,11 +77,15 @@ jobs:
           node --test scripts/ingest-official.test.mjs
           node scripts/build-catalog.mjs --check --output-dir "$RUNNER_TEMP/marketplace-site"
 
-      - name: Commit ingested releases
+      - name: Open and merge ingested release PR
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.STEWARD_MARKETPLACE_AUTOMATION_TOKEN }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::STEWARD_MARKETPLACE_AUTOMATION_TOKEN is not configured"
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add registry packages
@@ -87,6 +93,29 @@ jobs:
             echo "No official plugin releases changed."
             exit 0
           fi
+          branch="automation/ingest-official-plugins"
+          existing_pr="$(
+            gh pr list \
+              --head "$branch" \
+              --state open \
+              --json number \
+              --jq '.[0].number // empty'
+          )"
+          git switch -c "$branch"
           git commit -m "chore(marketplace): ingest official plugin releases"
-          git push
-          gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git config --unset-all http.https://github.com/.extraheader || true
+          gh auth setup-git
+          git push --force --set-upstream origin "$branch"
+          pr_ref="$existing_pr"
+          if [ -z "$pr_ref" ]; then
+            pr_ref="$(
+              gh pr create \
+                --base main \
+                --head "$branch" \
+                --title "chore(marketplace): ingest official plugin releases" \
+                --body "Automated ingestion of verified official Steward plugin releases."
+            )"
+          fi
+          gh pr checks "$pr_ref" --watch --required --interval 10
+          gh pr merge "$pr_ref" --squash --delete-branch
