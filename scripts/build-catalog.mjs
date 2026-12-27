@@ -420,7 +420,10 @@ function build(options) {
     const catalog = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
-      sequence: Number(process.env.GITHUB_RUN_NUMBER || Math.floor(Date.now() / 1000)),
+      // Keep sequence scoped per source and monotonic across deployments.
+      // Millisecond timestamps also stay above catalogs published before
+      // GitHub run numbers were used.
+      sequence: Date.now(),
       channel: "stable",
       entries,
     };
